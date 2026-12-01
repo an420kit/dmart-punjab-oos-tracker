@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DMart Punjab — Out of Stock (OOS) Tracker App</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top center, rgba(16, 185, 129, 0.14), transparent 45%), #0b1120;
+      color: #f1f5f9;
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      backdrop-filter: blur(12px);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.85);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-950/50 shrink-0">
+          <i data-lucide="package-x" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-white truncate">DMart Punjab OOS Tracker</h1>
+          <p id="app-subtitle" class="text-xs text-slate-400 truncate">GCPL Stock-Out Field App • 28 Stores • 114 SKUs</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="sync-mode-badge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+          <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="sync-label">Local Mode</span>
+        </span>
+        <button type="button" id="btn-open-sheet-modal" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Connect Google Sheet">
+          <i data-lucide="link-2" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span class="hidden sm:inline">Sheet Sync</span>
+        </button>
+        <button type="button" id="btn-refresh-sync" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Sync from Google Sheet">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Sync</span>
+        </button>
+        <span id="header-oos-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="header-oos-count">0</span> OOS
+        </span>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-6xl mx-auto px-4 flex gap-1 overflow-x-auto no-scrollbar">
+      <button type="button" id="tab-btn-entry" data-tab="entry"
+        class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-emerald-400 text-emerald-300 whitespace-nowrap transition-colors">
+        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+        <span>OOS Entry (नया दर्ज करें)</span>
+      </button>
+      <button type="button" id="tab-btn-log" data-tab="log"
+        class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap transition-colors">
+        <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+        <span>OOS Log (<span id="nav-log-count">0</span>)</span>
+      </button>
+      <button type="button" id="tab-btn-summary" data-tab="summary"
+        class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap transition-colors">
+        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+        <span>Store Summary (रिपोर्ट)</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl mx-auto px-4 py-5 pb-16">
+
+    <!-- ==================== TAB 1: OOS ENTRY ==================== -->
+    <section id="view-entry" class="space-y-5">
+
+      <!-- Visit & Store Card -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex items-center gap-2">
+            <i data-lucide="store" class="w-4 h-4 text-emerald-400"></i>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200">1. Store & Visit Details (स्टोर चुनें)</h2>
+          </div>
+          <span id="selected-store-badge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            Site Code: —
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div>
+            <label for="entry-store" class="block text-xs font-semibold text-slate-300 mb-1.5">Punjab DMart Store *</label>
+            <select id="entry-store"
+              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/60 focus:border-emerald-400">
+            </select>
+          </div>
+          <div>
+            <label for="entry-date" class="block text-xs font-semibold text-slate-300 mb-1.5">Audit Date (तारीख) *</label>
+            <input type="date" id="entry-date"
+              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/60 focus:border-emerald-400" />
+          </div>
+          <div>
+            <label for="entry-promoter" class="block text-xs font-semibold text-slate-300 mb-1.5">Promoter / FO Name (नाम)</label>
+            <input type="text" id="entry-promoter" placeholder="e.g. Ankit / Promoter Name"
+              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/60 focus:border-emerald-400" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Two-Column Workspace: SKU Picker + Quick OOS Entry Form -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left: Searchable SKU List (7 cols) -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-4 sm:p-5 shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <i data-lucide="search" class="w-4 h-4 text-emerald-400"></i>
+              <h2 id="sku-section-title" class="text-sm font-bold uppercase tracking-wider text-slate-200">2. Select Out-of-Stock SKU (114 SKUs)</h2>
+            </div>
+            <span id="sku-match-count" class="text-xs text-slate-400">114 SKUs</span>
+          </div>
+
+          <!-- Search + Category Filter -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 mb-3">
+            <div class="sm:col-span-7 relative">
+              <input type="text" id="sku-search" placeholder="SKU नाम, Article Code या Brand खोजें..."
+                class="w-full rounded-xl bg-slate-900 border border-slate-700 pl-3.5 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/60 focus:border-emerald-400" />
+              <button type="button" id="sku-search-clear" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1" aria-label="Clear search">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="sm:col-span-5">
+              <select id="sku-category-filter"
+                class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/60 focus:border-emerald-400">
+                <option value="ALL">All Categories (सभी कैटेगरी)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Scrollable SKU Cards -->
+          <div id="sku-list-container" class="space-y-2 max-h-[420px] overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Right: Selected SKU & Stock Out Days Entry Form (5 cols) -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-4 sm:p-5 shadow-xl lg:sticky lg:top-28">
+          <div class="flex items-center gap-2 mb-3">
+            <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-400"></i>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200">3. Stock Out Days दर्ज करें</h2>
+          </div>
+
+          <form id="oos-entry-form" class="space-y-4">
+            <!-- Selected SKU Preview -->
+            <div id="selected-sku-box" class="rounded-xl bg-slate-900/90 border border-slate-700/80 p-3.5">
+              <p class="text-xs text-slate-400 mb-1">Selected SKU (चुना गया SKU)</p>
+              <p id="selected-sku-name" class="text-sm font-bold text-amber-300">बाईं ओर से कोई भी SKU चुनें</p>
+              <div id="selected-sku-meta" class="mt-1.5 flex flex-wrap gap-1.5 text-xs text-slate-400">
+                <span class="px-2 py-0.5 rounded bg-slate-800">Code: —</span>
+                <span class="px-2 py-0.5 rounded bg-slate-800">Category: —</span>
+                <span class="px-2 py-0.5 rounded bg-slate-800">Brand: —</span>
+              </div>
+            </div>
+
+            <!-- Stock Out Days Input + Quick Chips -->
+            <div>
+              <label for="entry-days" class="block text-xs font-semibold text-slate-300 mb-1.5">
+                Stock Out Days (कितने दिन से स्टॉक आउट है?) *
+              </label>
+              <div class="flex items-center gap-2">
+                <input type="number" id="entry-days" min="0" max="365" step="1" placeholder="e.g. 5"
+                  class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-base font-bold text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400/60 focus:border-amber-400" />
+                <span class="text-xs font-semibold text-slate-400 shrink-0">Days / दिन</span>
+              </div>
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-days="1" class="quick-days-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">1 दिन</button>
+                <button type="button" data-days="3" class="quick-days-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">3 दिन</button>
+                <button type="button" data-days="5" class="quick-days-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">5 दिन</button>
+                <button type="button" data-days="7" class="quick-days-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition">7 दिन (Critical)</button>
+                <button type="button" data-days="15" class="quick-days-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition">15+ दिन</button>
+              </div>
+            </div>
+
+            <!-- Status & Remarks -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="entry-status" class="block text-xs font-semibold text-slate-300 mb-1.5">Status (स्थिति)</label>
+                <select id="entry-status"
+                  class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/60">
+                  <option value="stock out">stock out</option>
+                  <option value="De-link">De-link</option>
+                  <option value="Not Listed">Not Listed</option>
+                </select>
+              </div>
+              <div>
+                <label for="entry-remarks" class="block text-xs font-semibold text-slate-300 mb-1.5">Remarks (टिप्पणी)</label>
+                <input type="text" id="entry-remarks" placeholder="PO pending / Rack empty"
+                  class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/60" />
+              </div>
+            </div>
+
+            <button type="submit" id="btn-submit-oos"
+              class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2 transition active:scale-[0.99]">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+              <span>Save Out-of-Stock Entry (सेव करें)</span>
+            </button>
+          </form>
+
+          <!-- Current Store Quick Mini-List -->
+          <div class="mt-4 pt-4 border-t border-slate-800">
+            <div class="flex items-center justify-between text-xs mb-2">
+              <span class="font-semibold text-slate-300">इस स्टोर की आज की एंट्री:</span>
+              <span id="current-store-entry-count" class="font-bold text-emerald-400">0</span>
+            </div>
+            <div id="current-store-mini-list" class="space-y-1.5 max-h-36 overflow-y-auto text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: OOS LOG ==================== -->
+    <section id="view-log" class="hidden space-y-4">
+
+      <!-- Toolbar: Filters + Export / WhatsApp / Import -->
+      <div class="glass-card rounded-2xl p-4 shadow-xl space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+            <i data-lucide="clipboard-list" class="w-4 h-4 text-emerald-400"></i>
+            <span>Logged Out-of-Stock SKUs</span>
+          </h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-copy-whatsapp"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition">
+              <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+              <span>Copy WhatsApp Report</span>
+            </button>
+            <button type="button" id="btn-export-csv"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>Export Excel / CSV</span>
+            </button>
+            <label for="input-import-csv"
+              class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              <span>Import CSV</span>
+            </label>
+            <input type="file" id="input-import-csv" accept=".csv" class="hidden" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          <input type="text" id="log-search" placeholder="Store, SKU, Brand या Promoter खोजें..."
+            class="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/60" />
+          <select id="log-store-filter"
+            class="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/60">
+            <option value="ALL">All 28 Stores</option>
+          </select>
+          <select id="log-status-filter"
+            class="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/60">
+            <option value="ALL">All Statuses</option>
+            <option value="stock out">stock out</option>
+            <option value="De-link">De-link</option>
+            <option value="Not Listed">Not Listed</option>
+          </select>
+          <button type="button" id="log-critical-toggle"
+            class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 border border-slate-700 text-slate-300 hover:border-rose-500/50 flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-rose-400"></i>
+            <span>Critical (7+ Days) Only</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Log Table / Cards -->
+      <div class="glass-card rounded-2xl overflow-hidden shadow-xl">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-900/90 text-slate-400 text-xs uppercase tracking-wider border-b border-slate-800">
+                <th class="py-3 px-3.5">Date & Store</th>
+                <th class="py-3 px-3.5">Out of Stock SKU</th>
+                <th class="py-3 px-3.5 text-center">Stock Out Days</th>
+                <th class="py-3 px-3.5">Status</th>
+                <th class="py-3 px-3.5">Promoter & Remarks</th>
+                <th class="py-3 px-3.5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="log-table-body" class="divide-y divide-slate-800/80"></tbody>
+          </table>
+        </div>
+        <div id="log-empty-state" class="p-10 text-center hidden">
+          <div class="w-12 h-12 rounded-2xl bg-slate-800/80 flex items-center justify-center mx-auto mb-3 text-slate-400">
+            <i data-lucide="inbox" class="w-6 h-6"></i>
+          </div>
+          <p class="text-sm font-semibold text-slate-200">अभी कोई Out-of-Stock रिकॉर्ड नहीं है</p>
+          <p class="text-xs text-slate-400 mt-1">ऊपर "OOS Entry" टैब में जाकर Store और SKU चुनकर Stock Out Days दर्ज करें।</p>
+          <button type="button" id="btn-go-entry-empty"
+            class="mt-4 px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs hover:bg-emerald-400 transition">
+            + पहला OOS रिकॉर्ड दर्ज करें
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SUMMARY DASHBOARD ==================== -->
+    <section id="view-summary" class="hidden space-y-5">
+
+      <!-- 4 KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-xs font-medium text-slate-400">Total OOS Entries</p>
+          <p id="kpi-total" class="text-2xl sm:text-3xl font-extrabold text-white mt-1">0</p>
+          <p class="text-[11px] text-slate-500 mt-1">कुल दर्ज स्टॉक-आउट</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-xs font-medium text-slate-400">Open OOS SKUs</p>
+          <p id="kpi-open" class="text-2xl sm:text-3xl font-extrabold text-amber-400 mt-1">0</p>
+          <p class="text-[11px] text-slate-500 mt-1">अभी भी आउट ऑफ़ स्टॉक</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-xs font-medium text-slate-400">Critical OOS (7+ Days)</p>
+          <p id="kpi-critical" class="text-2xl sm:text-3xl font-extrabold text-rose-400 mt-1">0</p>
+          <p class="text-[11px] text-slate-500 mt-1">7 या उससे ज़्यादा दिन</p>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <p class="text-xs font-medium text-slate-400">Avg Stock Out Days</p>
+          <p id="kpi-avg-days" class="text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1">0.0</p>
+          <p class="text-[11px] text-slate-500 mt-1">औसत स्टॉक-आउट दिन</p>
+        </div>
+      </div>
+
+      <!-- Chart Card -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+            <i data-lucide="bar-chart-2" class="w-4 h-4 text-emerald-400"></i>
+            <span>OOS Breakdown Chart</span>
+          </h2>
+          <div class="inline-flex rounded-xl bg-slate-900 p-1 border border-slate-800">
+            <button type="button" id="chart-mode-category" class="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300">By Category</button>
+            <button type="button" id="chart-mode-store" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200">By Store</button>
+          </div>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="oos-chart"></canvas>
+          <div id="chart-empty-overlay" class="absolute inset-0 flex flex-col items-center justify-center text-center bg-slate-950/40 rounded-xl">
+            <p class="text-sm font-semibold text-slate-300">चार्ट देखने के लिए OOS एंट्री दर्ज करें</p>
+            <p class="text-xs text-slate-500 mt-1">जैसे ही आप स्टोर और SKU सेव करेंगे, ग्राफ़ अपने आप अपडेट हो जाएगा।</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 25-Store Punjab Summary Table -->
+      <div class="glass-card rounded-2xl overflow-hidden shadow-xl">
+        <div class="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200">Punjab DMart Store-Wise Summary (28 Stores)</h2>
+          <button type="button" id="summary-only-active-toggle"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 border border-slate-700 text-slate-300 hover:border-emerald-500/50 transition">
+            Show Only Stores with OOS
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-900/90 text-slate-400 text-xs uppercase tracking-wider border-b border-slate-800">
+                <th class="py-3 px-4">Site Code</th>
+                <th class="py-3 px-4">Store Name</th>
+                <th class="py-3 px-4 text-right">Total OOS</th>
+                <th class="py-3 px-4 text-right">Open OOS</th>
+                <th class="py-3 px-4 text-right">Critical (7+ Days)</th>
+                <th class="py-3 px-4 text-right">Avg Days</th>
+              </tr>
+            </thead>
+            <tbody id="summary-table-body" class="divide-y divide-slate-800/80"></tbody>
+            <tfoot id="summary-table-foot" class="bg-slate-900/95 font-bold border-t border-slate-700"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+
+  <!-- Google Sheet Live Sync Modal -->
+  <div id="sheet-sync-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-700 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i data-lucide="database" class="w-4 h-4 text-emerald-400"></i>
+          <span>Google Sheet Live Sync सेटअप</span>
+        </h3>
+        <button type="button" id="btn-close-sheet-modal" class="text-slate-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        अपनी Google Sheet के <strong>Apps Script Web App URL</strong> को यहाँ पेस्ट करें ताकि हर OOS एंट्री सीधे Google Sheet में लाइव सेव हो सके:
+      </p>
+      <input type="url" id="input-sheet-api-url" placeholder="https://script.google.com/macros/s/.../exec"
+        class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/60" />
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" id="btn-disconnect-sheet" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">Disconnect</button>
+        <button type="button" id="btn-save-sheet-url" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950">Save & Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== GROUNDED MASTER DATA ====================
+    let STORES = [{"code": "1434", "name": "Amritsar D-Mart"}, {"code": "1446", "name": "Balachaur"}, {"code": "1404", "name": "Banur Mohali PJ"}, {"code": "1481", "name": "Barnala Punjab D-Mart"}, {"code": "1444", "name": "CHAK HAKIM PHAGWARA"}, {"code": "1412", "name": "Chander Nagar Ludhiana"}, {"code": "1438", "name": "Garden Enclave, Amritsar"}, {"code": "1471", "name": "Hassanpur Patiala DMart"}, {"code": "1436", "name": "Jandiala"}, {"code": "1341", "name": "Jandli"}, {"code": "1415", "name": "Karnail Singh Nagar,"}, {"code": "1439", "name": "Khasa"}, {"code": "1441", "name": "Lajpat Nagar Jalandhar"}, {"code": "1431", "name": "Lawrence Road Amritsar D-Mart"}, {"code": "1403", "name": "Mandi Gobinbdgarh DMart"}, {"code": "1602", "name": "Mohali"}, {"code": "1437", "name": "Nawanshahr"}, {"code": "1417", "name": "Pakhowal"}, {"code": "1414", "name": "Palm Garden Ludhiana Punjab"}, {"code": "1411", "name": "Palm Heights Ludhiana D-Mart"}, {"code": "1451", "name": "Pathankot"}, {"code": "1501", "name": "Patti Mehna Bathinda DMart"}, {"code": "1402", "name": "Peer Muchalla Chandigarh D-Mar"}, {"code": "1601", "name": "Quark City"}, {"code": "1442", "name": "Reru Jalandhar DMart"}, {"code": "1413", "name": "Thrike Ludhiana Punjab DMart"}, {"code": "1401", "name": "Zirkapur Chandigarh D-Mart"}, {"code": "2482", "name": "DMart Dehradun"}];
+    let SKUS = [{"code": "500013962", "name": "GODREJ N1 LEM N ALOV SOAP 3N1(450G)", "category": "Mass Soaps", "brand": "No1"}, {"code": "500020656", "name": "GODREJ FAB LIQUID DETERGENT POU(2L)", "category": "Other Liq Detergents", "brand": "Godrej Fab"}, {"code": "500021295", "name": "GODREJ FAB LIQUID DETERGENT POU(4L)", "category": "Other Liq Detergents", "brand": "Godrej Fab"}, {"code": "500020254", "name": "GODREJ EZEE LIQ DETERGT POUCH(2KG)", "category": "Other Liq Detergents", "brand": "Ezee"}, {"code": "500015104", "name": "GODREJ AIR BATHRO FRAG POCKT 3X10G", "category": "Freshner Tablets", "brand": "Aer"}, {"code": "500013963", "name": "GODREJ N1 SND N TURM SOAP 3N1(450G)", "category": "Mass Soaps", "brand": "No1"}, {"code": "500017858", "name": "CINTHOL LIME SOAP 4X100G", "category": "Mass Soaps", "brand": "Cinthol"}, {"code": "500013960", "name": "GODREJ NO 1 COC & NEEM SOAP3+1-450G", "category": "Mass Soaps", "brand": "No1"}, {"code": "500018352", "name": "GODREJ AER BTH LAVDR BLOS POKT(10G)", "category": "Freshner Tablets", "brand": "Aer"}, {"code": "500019802", "name": "GENTEEL LIQUID DETERGENT(2KG)", "category": "Other Liq Detergents", "brand": "Genteel"}, {"code": "500020231", "name": "GODREJ AER COL AQU CAR FRAGRN(7.5G)", "category": "Refills", "brand": "Aer"}, {"code": "500000749", "name": "EZEE LIQUID DETERGENT(1KG)", "category": "Other Liq Detergents", "brand": "Ezee"}, {"code": "500013961", "name": "GODREJ N1 KES N MIL CR SOP3+1(450G)", "category": "Mass Soaps", "brand": "No1"}, {"code": "500008832", "name": "GODREJ NO1 LIME N ALOV SOAP(4X100G)", "category": "Mass Soaps", "brand": "No1"}, {"code": "500016529", "name": "GODREJ AERMA VIO VA BLM REFIL(210ML)", "category": "Spray", "brand": "Aer"}, {"code": "500016525", "name": "GODREJ AER MAT VIOL VA BLOM MACH-1U", "category": "Spray", "brand": "Aer"}, {"code": "500015821", "name": "PARK AVENU NEO PER SPR DEO(220ML)", "category": "Deo Men", "brand": "Park Avenue"}, {"code": "500021188", "name": "GODREJ AERO CAR FRAGRANCE 3UX7.5G", "category": "Refills", "brand": "Aer"}, {"code": "500014870", "name": "GODREJ AER GERM PRO BATHRO FRA(10G)", "category": "Freshner Tablets", "brand": "Aer"}, {"code": "500020737", "name": "GODREJ CINTHOL COOL SOAP (4NX150G)", "category": "Mass Soaps", "brand": "Cinthol"}, {"code": "500012779", "name": "GODREJ EXP NTR BRWN N4HRCLR-20G&20M", "category": "Mass Liquid Colors", "brand": "Godrej Expert"}, {"code": "500000413", "name": "CINTHOL LIME 4X75G", "category": "Mass Soaps", "brand": "Cinthol"}, {"code": "500001103", "name": "GODREJ NO 1 ROSE SOAP 4X100G", "category": "Mass Soaps", "brand": "No1"}, {"code": "500000750", "name": "EZEE LIQUID DETERGENT(470ML)", "category": "Other Liq Detergents", "brand": "Ezee"}, {"code": "500001106", "name": "GODREJ NO 1 SANDAL SOAP 4X100G", "category": "Mass Soaps", "brand": "No1"}, {"code": "500018650", "name": "PARK AVENU VOYAG AMZ WOD PRF(120ML)", "category": "Deo Men", "brand": "Park Avenue"}, {"code": "500016528", "name": "GODREJ AERMA PET CR PNK REFIL(210ML)", "category": "Spray", "brand": "Aer"}, {"code": "500018345", "name": "GODREJ AER BTHRM FR BLOSM POKT(10G)", "category": "Freshner Tablets", "brand": "Aer"}, {"code": "500012760", "name": "GODREJ AER PETA CRUSPINK SPRAY-270M", "category": "Spray", "brand": "Aer"}, {"code": "500018346", "name": "GODREJ AER BTHRM BERY RUS POKT(10G)", "category": "Freshner Tablets", "brand": "Aer"}, {"code": "500016502", "name": "KS SPARK DEO SPRAY(220ML)", "category": "Deo Men", "brand": "Kamasutra"}, {"code": "500016530", "name": "GODREJ AERMA COL SF BLU REFIL(210ML)", "category": "Spray", "brand": "Aer"}, {"code": "500019275", "name": "KS POWER SERIE PERFUME SPRAY(135ML)", "category": "Deo Men", "brand": "Kamasutra"}, {"code": "500021588", "name": "GODREJ AER PL VOLT BL A F 1M+20MLX2", "category": "Spray", "brand": "Aer"}, {"code": "500016527", "name": "GODREJ AER MAT FR LUGRN REFIL(210ML)", "category": "Spray", "brand": "Aer"}, {"code": "500018347", "name": "GODREJ AER BTHRM SEA BREZ POKT(10G)", "category": "Freshner Tablets", "brand": "Aer"}, {"code": "500020230", "name": "GODREJ AER RO BLSM CAR FRAGRN(7.5G)", "category": "Refills", "brand": "Aer"}, {"code": "500018400", "name": "GODREJ AER FL DLT BHTR FR POKT(10G)", "category": "Freshner Tablets", "brand": "Aer"}, {"code": "500012778", "name": "GODREJ EX DRKBN N4.06HRCLR(20G&20M)", "category": "Mass Liquid Colors", "brand": "Godrej Expert"}, {"code": "500015476", "name": "PARK AVENUE TRANCE PER SPRAY(135ML)", "category": "Deo Men", "brand": "Park Avenue"}, {"code": "500014303", "name": "GODREJ AER JASMN DLGHT SPRAY(200ML)", "category": "Spray", "brand": "Aer"}, {"code": "500020232", "name": "GODREJ AER MU A SMOK CAR FRGR(7.5G)", "category": "Refills", "brand": "Aer"}, {"code": "500012775", "name": "GODREJ EXP NT BLACK N1 HC(20G)", "category": "Mass Liquid Colors", "brand": "Godrej Expert"}, {"code": "500012718", "name": "GODREJ AER COOL AQUA SPRAY(200ML)", "category": "Spray", "brand": "Aer"}, {"code": "500010356", "name": "CINTHOL LIME  TALC -300GM", "category": "Perfumed Talcum", "brand": "Cinthol"}, {"code": "500012717", "name": "GODREJ AER FRESH SPRAY(200ML)", "category": "Spray", "brand": "Aer"}, {"code": "500001078", "name": "GODREJ EZEE(200ML)", "category": "Other Liq Detergents", "brand": "Ezee"}, {"code": "500012777", "name": "GODREJ EXP BLC BRWN N3HRCLR-20G&20M", "category": "Mass Liquid Colors", "brand": "Godrej Expert"}, {"code": "500011776", "name": "GODREJ NO 1 KES&MIL CR SOAP3+1-300G", "category": "Mass Soaps", "brand": "No1"}, {"code": "500018085", "name": "GODREJ NUPUR MEHENDI(500G)", "category": "Powder Hair Dye", "brand": "Nupur"}, {"code": "500018261", "name": "PARK AVENUE DISCOVER PRM DEO(150ML)", "category": "Deo Men", "brand": "Park Avenue"}, {"code": "500017276", "name": "CINTHOL LIME DEOSOAP4X150G", "category": "Mass Soaps", "brand": "Cinthol"}, {"code": "500006990", "name": "HIT BLACK MOSQT N FLIE SPRAY(625ML)", "category": "Insect Sprays", "brand": "Hit"}, {"code": "500019357", "name": "GODREJ PR MAG NEEM N ALO VRA HW(9G)", "category": "Hand Wash", "brand": "Magic"}, {"code": "500017649", "name": "GOODKNIGHT FLASH REFIL4UX45ML", "category": "Mosquito Vapouriser", "brand": "Gk"}, {"code": "500014500", "name": "PARK AVENUE VOYAGE PERF SPR (220ML)", "category": "Deo Men", "brand": "Park Avenue"}, {"code": "500017648", "name": "GOODKNIGHT FLASH(1M+2REFX45ML)", "category": "Mosquito Vapouriser", "brand": "Gk"}, {"code": "500019356", "name": "GODREJ PR MAG LIME N ALO VRA HW(9G)", "category": "Hand Wash", "brand": "Magic"}, {"code": "500021294", "name": "GODREJ GNTL MT TOP LOD LQ DT(3.83L)", "category": "Other Liq Detergents", "brand": "Genteel"}, {"code": "500001098", "name": "GODREJ NO 1 JASMINE SOAP 4X100G", "category": "Mass Soaps", "brand": "No1"}, {"code": "500016526", "name": "GODREJ AER MAT COL SRF BLU MACH(1U)", "category": "Spray", "brand": "Aer"}, {"code": "500015649", "name": "GODREJ PROTEKT GREEN HW POUC(675ML)", "category": "Hand Wash", "brand": "Protekt"}, {"code": "500015152", "name": "GODREJ PROTEKT BLUE HW POUCH(675ML)", "category": "Hand Wash", "brand": "Protekt"}, {"code": "500021091", "name": "GODREJ GENTL FRNT LOAD MT LQUD(2KG)", "category": "Other Liq Detergents", "brand": "Genteel"}, {"code": "500014649", "name": "HIT BLACK MOS N FLI LIME SPR(625ML)", "category": "Insect Sprays", "brand": "Hit"}, {"code": "500006487", "name": "HIT RED COCKROACHES SPRAY(625ML)", "category": "Insect Sprays", "brand": "Hit"}, {"code": "500018160", "name": "HIT KILLS LIME FLV FRAGRANCE(200ML)", "category": "Insect Sprays", "brand": "Hit"}, {"code": "500018757", "name": "GOODKNIGHT FLASH LAVNDR RF 2X45ML", "category": "Mosquito Vapouriser", "brand": "Gk"}, {"code": "500015155", "name": "GOOD KNIGHT ADVANCED 4X45ML", "category": "Mosquito Vapouriser", "brand": "Gk"}, {"code": "500001356", "name": "HIT RED COCKROACHES SPRAY(400ML)", "category": "Insect Sprays", "brand": "Hit"}, {"code": "500001354", "name": "HIT MOR POW KILLS COCKRAC RD(200ML)", "category": "Insect Sprays", "brand": "Hit"}, {"code": "500012994", "name": "GOOD KNIGHT AD TWPA REF2UX45ML", "category": "Mosquito Vapouriser", "brand": "Gk"}, {"code": "500021766", "name": "GODREJ AER MT ROYAL FSTV ESENCE(1U)", "category": "Machines", "brand": "Aer"}, {"code": "500007113", "name": "CINTHOL ORIGINAL TALC-300GM", "category": "Perfumed Talcum", "brand": "Cinthol"}, {"code": "500018260", "name": "PARK AVENUE BEER SHAMPOO(650ML)", "category": "Shampoo", "brand": "Park Avenue"}, {"code": "500012714", "name": "GODREJ AER TWIST COOL CAR FRA(45G)", "category": "Machines", "brand": "Aer"}, {"code": "500001358", "name": "HIT BLACK MOSQT N FLIE SPRAY(400ML)", "category": "Insect Sprays", "brand": "Hit"}, {"code": "500017442", "name": "GOODKNIGHT FLASH TWIPA(45ML*2)", "category": "Mosquito Vapouriser", "brand": "Gk"}, {"code": "500012999", "name": "CINTHOL COOL DEO SOAP 5X100G", "category": "Mass Soaps", "brand": "Cinthol"}, {"code": "500015306", "name": "PARK AVEN COOL BLU FRA SOAP 4X125G", "category": "Mass Soaps", "brand": "Park Avenue"}, {"code": "500016524", "name": "GODREJ AER MAT PETL CR PINK MACH(1U)", "category": "Spray", "brand": "Aer"}, {"code": "500001110", "name": "GODREJ NUPUR MEHENDI(140G)", "category": "Powder Hair Dye", "brand": "Nupur"}, {"code": "500022070", "name": "HIT ANTI ROACH GEL(15G)", "category": "Insect Chalk", "brand": "Hit"}, {"code": "500012955", "name": "HIT ANTI COCKROACH GEL(20G)", "category": "Insect Chalk", "brand": "Hit"}, {"code": "500022194", "name": "GODREJ SPIC SH STN FR TOILT CLR(1L)", "category": "Toilet Cleaners", "brand": "Unmapped"}, {"code": "500013780", "name": "PARK AVENUE GOOD MORNING DEO(220ML)", "category": "Deo Men", "brand": "Park Avenue"}, {"code": "500004336", "name": "KAMASUTRA DOTTED(20U)", "category": "Condoms", "brand": "Kamasutra"}, {"code": "500008625", "name": "GOOD KNIGHT LOW SMOKE COIL(10U)", "category": "Mosquito Coil", "brand": "Gk"}, {"code": "500017441", "name": "GOODKNIGHT FLASH(45ML)", "category": "Mosquito Vapouriser", "brand": "Gk"}, {"code": "500019290", "name": "PARK AVENU BEER SH N BO SHMP(650ML)", "category": "Shampoo", "brand": "Park Avenue"}, {"code": "500014302", "name": "GODREJ AER LAVNDR BLOM SPRAY(200ML)", "category": "Spray", "brand": "Aer"}, {"code": "500022065", "name": "GODREJ FAB FRONT LOAD LQ DTR PO(4L)", "category": "Other Liq Detergents", "brand": "Godrej Fab"}, {"code": "500012713", "name": "GODREJ AER TWIST PETAL CAR FRA(45G)", "category": "Machines", "brand": "Aer"}, {"code": "500020417", "name": "PARK AVENUE SAMUR EU D PARFM(100ML)", "category": "Perfume Men", "brand": "PARK AVENUE"}, {"code": "500020416", "name": "PARK AVENUE KNGHT EU D PARFM(100ML)", "category": "Perfume Men", "brand": "PARK AVENUE"}, {"code": "500020842", "name": "PARK AVENU LUXR PRFM GFSET(4NX20ML)", "category": "Perfume Men", "brand": "Park Avenue"}, {"code": "500018210", "name": "CINTHOL ORGNAL SOAP(4X150G)", "category": "Mass Soaps", "brand": "Cinthol"}, {"code": "500021297", "name": "PARK AVENUE OUD PARFUM(100ML)", "category": "Perfume Men", "brand": "Park Avenue"}, {"code": "500021445", "name": "CINTHOL COOL FOAM BODY WASH(200ML)", "category": "Body Wash", "brand": "Cinthol"}, {"code": "500021587", "name": "GODREJ AER PL ROSE BL A F 1M+20MLX2", "category": "Spray", "brand": "Aer"}, {"code": "500021444", "name": "CINTHOL LIME FOAM BODY WASH(200ML)", "category": "Body Wash", "brand": "Cinthol"}, {"code": "500012268", "name": "KS SPARK MALE DEO(150ML)", "category": "Deo Men", "brand": "Kamasutra"}, {"code": "500022193", "name": "GODREJ SPIC SH STF TOILT CLR(525ML)", "category": "Toilet Cleaners", "brand": "Unmapped"}, {"code": "500022066", "name": "GODREJ AER COL AQU CAR FRGRN(22.5G)", "category": "Refills", "brand": "Aer"}, {"code": "500022053", "name": "GODREJ AER PLG ROS BLS AF RF2UX20ML", "category": "Spray", "brand": "Aer"}, {"code": "500022063", "name": "GODREJ AER PLG VLT BLS AF RF2UX20ML", "category": "Spray", "brand": "Aer"}, {"code": "500022211", "name": "HIT RAT REPELLENT SPRAY(200ML)", "category": "Rodent Tablets", "brand": "Unmapped"}, {"code": "500021299", "name": "PARK AVENUE N MS TR PERF SPR(150ML)", "category": "Deo Men", "brand": "Park Avenue"}, {"code": "500018645", "name": "PROTEKT LAVENDR HANDW REFIL(725ML)", "category": "Hand Wash", "brand": "Protekt"}, {"code": "500019966", "name": "KAMA SUTRA EXTRA DOTS CONDM(10U)", "category": "Condoms", "brand": "Kamasutra"}, {"code": "500020844", "name": "PARK AVENU PERFUM GROMNG SOLUTN(3N)", "category": "Perfume Men", "brand": "Park Avenue"}, {"code": "500014673", "name": "HIT KILLS LIME FLV FRAGRANCE-400ML", "category": "Insect Sprays", "brand": "Hit"}, {"code": "500004339", "name": "KAMASUTRA RIBBED(20U)", "category": "Condoms", "brand": "Kamasutra"}, {"code": "500012776", "name": "GODREJ EXP BURGD N4.16HRCLR 20G+20M", "category": "Mass Liquid Colors", "brand": "Godrej Expert"}];
+    let STATUS_OPTIONS = ["stock out", "De-link", "Not Listed"];
+    const STORAGE_KEY = "dmart_punjab_oos_entries_v1";
+    const API_URL_STORAGE_KEY = "dmart_punjab_sheet_api_url_v1";
+    // Paste your deployed Google Apps Script Web App URL below to auto-connect for ALL users:
+    const DEFAULT_SHEET_API_URL = "https://script.google.com/macros/s/AKfycbzvWDuYWuqSG6exiU_T29NKTLAZKcvDdFv4kh3yZilLTwBSRqUSutB9PE-fYeIZjiBG/exec";
+
+    // ==================== APP STATE ====================
+    const state = {
+      activeTab: "entry",
+      entries: [],
+      selectedStoreCode: STORES[0].code,
+      selectedSkuCode: null,
+      skuSearch: "",
+      skuCategory: "ALL",
+      logSearch: "",
+      logStore: "ALL",
+      logStatus: "ALL",
+      logCriticalOnly: false,
+      confirmDeleteId: null,
+      chartMode: "category",
+      summaryOnlyActive: false,
+      chartInstance: null
+    };
+
+    // ==================== PERSISTENCE & GOOGLE SHEET LIVE SYNC ====================
+    function getSheetApiUrl() {
+      if (DEFAULT_SHEET_API_URL) return DEFAULT_SHEET_API_URL;
+      try {
+        return localStorage.getItem(API_URL_STORAGE_KEY) || "";
+      } catch (e) {
+        return "";
+      }
+    }
+
+    function isAppsScriptHosted() {
+      return typeof google !== "undefined" && google.script && google.script.run;
+    }
+
+    function isWebhookMode() {
+      const url = getSheetApiUrl();
+      return Boolean(url && url.startsWith("https://script.google.com/"));
+    }
+
+    function updateSyncBadge() {
+      const label = document.getElementById("sync-label");
+      const dot = document.getElementById("sync-dot");
+      const refreshBtn = document.getElementById("btn-refresh-sync");
+      if (isAppsScriptHosted() || isWebhookMode()) {
+        label.textContent = "Google Sheet Live";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400";
+        refreshBtn.classList.remove("hidden");
+        if (isAppsScriptHosted()) { const sm = document.getElementById("btn-open-sheet-modal"); if (sm) sm.classList.add("hidden"); }
+      } else {
+        label.textContent = "Local Mode";
+        dot.className = "w-2 h-2 rounded-full bg-amber-400";
+        refreshBtn.classList.add("hidden");
+      }
+    }
+
+    function applyLoadedEntries(rows) {
+      if (!Array.isArray(rows)) return;
+      state.entries = rows;
+      saveLocalCache();
+      updateGlobalCounts();
+      renderSkuList();
+      renderCurrentStoreMiniList();
+      if (state.activeTab === "log") renderLogTable();
+      if (state.activeTab === "summary") renderSummary();
+    }
+
+    function saveLocalCache() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+
+    function loadEntries() {
+      updateSyncBadge();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) state.entries = parsed;
+        }
+      } catch (e) {
+        state.entries = [];
+      }
+
+      if (isAppsScriptHosted()) {
+        google.script.run
+          .withSuccessHandler(data => {
+            if (data && Array.isArray(data.stores) && data.stores.length > 0) {
+              STORES = data.stores;
+            }
+            if (data && Array.isArray(data.skus) && data.skus.length > 0) {
+              SKUS = data.skus;
+            }
+            if (data && Array.isArray(data.statuses) && data.statuses.length > 0) {
+              STATUS_OPTIONS = data.statuses;
+            }
+            populateStaticSelectors();
+            if (data && Array.isArray(data.entries)) {
+              applyLoadedEntries(data.entries);
+            } else {
+              renderSkuList();
+            }
+          })
+          .withFailureHandler(() => showToast("Google Sheet से डेटा लोड नहीं हो सका।", "error"))
+          .getBootstrapData();
+        return;
+      }
+
+      if (isWebhookMode()) {
+        fetch(getSheetApiUrl())
+          .then(res => res.json())
+          .then(data => {
+            if (data && data.ok && Array.isArray(data.entries)) {
+              applyLoadedEntries(data.entries);
+            }
+          })
+          .catch(() => {
+            showToast("Google Sheet सिंक कनेक्ट नहीं हो सका (लोकल डेटा दिख रहा है)।", "info");
+          });
+      }
+    }
+
+    function saveEntries() {
+      saveLocalCache();
+    }
+
+    function postToSheetWebhook(payload) {
+      if (!isWebhookMode()) return;
+      try {
+        const base = getSheetApiUrl();
+        const sep = base.includes("?") ? "&" : "?";
+        const url = base + sep + "action=" + encodeURIComponent(payload.action || "add") + "&data=" + encodeURIComponent(JSON.stringify(payload));
+        fetch(url)
+          .then(res => res.json())
+          .then(data => {
+            if (data && data.ok) {
+              if (Array.isArray(data.entries)) {
+                applyLoadedEntries(data.entries);
+              }
+              showToast("Google Sheet में लाइव अपडेट हो गया ✓");
+            } else {
+              showToast("Sheet एरर: " + (data && data.error ? data.error : "अपडेट नहीं हुआ"), "error");
+            }
+          })
+          .catch(() => {
+            showToast("Google Sheet अपडेट भेजने में त्रुटि आई।", "error");
+          });
+      } catch (e) {
+        showToast("Google Sheet अपडेट भेजने में त्रुटि आई।", "error");
+      }
+    }
+
+    function syncAddEntry(entry) {
+      if (isAppsScriptHosted()) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (res && res.ok && Array.isArray(res.entries)) applyLoadedEntries(res.entries);
+            showToast("Google Sheet में लाइव सेव हो गया ✓");
+          })
+          .withFailureHandler(err => showToast("Google Sheet एरर: " + (err && err.message ? err.message : "सेव नहीं हुआ"), "error"))
+          .addEntry(entry);
+      } else if (isWebhookMode()) {
+        postToSheetWebhook({ action: "add", entry });
+      }
+    }
+
+    function syncUpdateEntry(id, updates) {
+      if (isAppsScriptHosted()) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (res && res.ok && Array.isArray(res.entries)) applyLoadedEntries(res.entries);
+            showToast("Google Sheet में अपडेट हो गया ✓");
+          })
+          .withFailureHandler(() => showToast("Google Sheet अपडेट नहीं हो सका।", "error"))
+          .updateEntry(id, updates);
+      } else if (isWebhookMode()) {
+        postToSheetWebhook({ action: "update", id, ...updates });
+      }
+    }
+
+    function syncDeleteEntry(id) {
+      if (isAppsScriptHosted()) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (res && res.ok && Array.isArray(res.entries)) applyLoadedEntries(res.entries);
+            showToast("Google Sheet से डिलीट हो गया ✓", "info");
+          })
+          .withFailureHandler(() => showToast("Google Sheet से डिलीट नहीं हो सका।", "error"))
+          .deleteEntry(id);
+      } else if (isWebhookMode()) {
+        postToSheetWebhook({ action: "delete", id });
+      }
+    }
+
+    // ==================== UTILITIES ====================
+    function escapeHtml(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function showToast(message, type = "success") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const styles = type === "error"
+        ? "bg-rose-950/95 border-rose-500/50 text-rose-100"
+        : type === "info"
+        ? "bg-sky-950/95 border-sky-500/50 text-sky-100"
+        : "bg-emerald-950/95 border-emerald-500/50 text-emerald-100";
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs font-semibold transition-all duration-300 ${styles}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(-6px)";
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => showToast("WhatsApp रिपोर्ट कॉपी हो गई! अब ग्रुप में पेस्ट करें।"),
+          () => fallbackCopy(text)
+        );
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("WhatsApp रिपोर्ट कॉपी हो गई!");
+      } catch (e) {
+        showToast("कॉपी नहीं हो सका, कृपया CSV Export इस्तेमाल करें।", "error");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function getStoreByCode(code) {
+      return STORES.find(s => s.code === code) || STORES[0];
+    }
+
+    function getSkuByCode(code) {
+      return SKUS.find(s => s.code === code) || null;
+    }
+
+    // ==================== INITIALIZE DROPDOWNS ====================
+    function populateStaticSelectors() {
+      const entryStoreSel = document.getElementById("entry-store");
+      const logStoreSel = document.getElementById("log-store-filter");
+      entryStoreSel.innerHTML = "";
+      logStoreSel.innerHTML = '<option value="ALL">All 28 Stores</option>';
+
+      STORES.forEach(s => {
+        const opt1 = document.createElement("option");
+        opt1.value = s.code;
+        opt1.textContent = `${s.name} (${s.code})`;
+        entryStoreSel.appendChild(opt1);
+
+        const opt2 = document.createElement("option");
+        opt2.value = s.code;
+        opt2.textContent = `${s.name} (${s.code})`;
+        logStoreSel.appendChild(opt2);
+      });
+
+      const categories = Array.from(new Set(SKUS.map(s => s.category).filter(Boolean))).sort();
+      const catSel = document.getElementById("sku-category-filter");
+      catSel.innerHTML = '<option value="ALL">All Categories (सभी कैटेगरी)</option>';
+      categories.forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c;
+        opt.textContent = c;
+        catSel.appendChild(opt);
+      });
+
+      const dateEl = document.getElementById("entry-date");
+      if (!dateEl.value) dateEl.value = getTodayISO();
+      if (!STORES.some(s => s.code === state.selectedStoreCode) && STORES.length > 0) {
+        state.selectedStoreCode = STORES[0].code;
+      }
+      entryStoreSel.value = state.selectedStoreCode;
+      const sub = document.getElementById("app-subtitle");
+      if (sub) sub.textContent = `GCPL Stock-Out Field App • ${STORES.length} Stores • ${SKUS.length} SKUs`;
+      const skuTitle = document.getElementById("sku-section-title");
+      if (skuTitle) skuTitle.textContent = `2. Select Out-of-Stock SKU (${SKUS.length} SKUs)`;
+
+      const entryStatusSel = document.getElementById("entry-status");
+      const prevEntryStatus = entryStatusSel.value;
+      entryStatusSel.innerHTML = "";
+      STATUS_OPTIONS.forEach(st => {
+        const opt = document.createElement("option");
+        opt.value = st;
+        opt.textContent = st;
+        entryStatusSel.appendChild(opt);
+      });
+      if (STATUS_OPTIONS.includes(prevEntryStatus)) entryStatusSel.value = prevEntryStatus;
+
+      const logStatusSel = document.getElementById("log-status-filter");
+      const prevLogStatus = logStatusSel.value;
+      logStatusSel.innerHTML = '<option value="ALL">All Statuses</option>';
+      STATUS_OPTIONS.forEach(st => {
+        const opt = document.createElement("option");
+        opt.value = st;
+        opt.textContent = st;
+        logStatusSel.appendChild(opt);
+      });
+      if (prevLogStatus === "ALL" || STATUS_OPTIONS.includes(prevLogStatus)) logStatusSel.value = prevLogStatus;
+
+      updateStoreBadge();
+    }
+
+    function updateStoreBadge() {
+      const store = getStoreByCode(state.selectedStoreCode);
+      document.getElementById("selected-store-badge").textContent = `Site Code: ${store.code}`;
+      renderCurrentStoreMiniList();
+    }
+
+    // ==================== RENDER: TAB SWITCHING ====================
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      ["entry", "log", "summary"].forEach(t => {
+        const section = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tabName) {
+          section.classList.remove("hidden");
+          btn.classList.add("border-emerald-400", "text-emerald-300");
+          btn.classList.remove("border-transparent", "text-slate-400");
+        } else {
+          section.classList.add("hidden");
+          btn.classList.remove("border-emerald-400", "text-emerald-300");
+          btn.classList.add("border-transparent", "text-slate-400");
+        }
+      });
+      if (tabName === "log") renderLogTable();
+      if (tabName === "summary") renderSummary();
+    }
+
+    // ==================== RENDER: SKU LIST ====================
+    function renderSkuList() {
+      const q = state.skuSearch.trim().toLowerCase();
+      const cat = state.skuCategory;
+      const filtered = SKUS.filter(sku => {
+        if (cat !== "ALL" && sku.category !== cat) return false;
+        if (!q) return true;
+        return (
+          sku.name.toLowerCase().includes(q) ||
+          sku.code.toLowerCase().includes(q) ||
+          sku.brand.toLowerCase().includes(q) ||
+          sku.category.toLowerCase().includes(q)
+        );
+      });
+
+      document.getElementById("sku-match-count").textContent = `${filtered.length} / ${SKUS.length} SKUs`;
+      const container = document.getElementById("sku-list-container");
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 rounded-xl bg-slate-900/60 border border-slate-800">कोई SKU नहीं मिला। कृपया दूसरा नाम या कैटेगरी चुनें।</div>`;
+        return;
+      }
+
+      const storeLoggedSkuCodes = new Set(
+        state.entries
+          .filter(e => e.siteCode === state.selectedStoreCode && e.status !== "Restocked")
+          .map(e => e.articleCode)
+      );
+
+      container.innerHTML = filtered.map(sku => {
+        const isSelected = state.selectedSkuCode === sku.code;
+        const alreadyOos = storeLoggedSkuCodes.has(sku.code);
+        return `
+          <button type="button" data-sku-code="${escapeHtml(sku.code)}"
+            class="sku-select-card w-full text-left p-3 rounded-xl border transition flex items-start justify-between gap-3 ${
+              isSelected
+                ? "bg-emerald-500/15 border-emerald-400 ring-1 ring-emerald-400/50"
+                : "bg-slate-900/75 border-slate-800 hover:border-slate-600 hover:bg-slate-900"
+            }">
+            <div class="min-w-0">
+              <p class="text-xs sm:text-sm font-semibold ${isSelected ? "text-emerald-200" : "text-slate-100"} truncate">${escapeHtml(sku.name)}</p>
+              <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                <span class="font-mono text-slate-300">${escapeHtml(sku.code)}</span>
+                <span>•</span>
+                <span>${escapeHtml(sku.category)}</span>
+                <span>•</span>
+                <span class="text-emerald-400/90">${escapeHtml(sku.brand)}</span>
+              </div>
+            </div>
+            <div class="shrink-0 flex flex-col items-end gap-1">
+              ${alreadyOos ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">OOS</span>' : ""}
+              <span class="text-[11px] font-semibold ${isSelected ? "text-emerald-300" : "text-slate-500"}">${isSelected ? "Selected ✓" : "Select →"}</span>
+            </div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function renderSelectedSkuBox() {
+      const sku = getSkuByCode(state.selectedSkuCode);
+      const nameEl = document.getElementById("selected-sku-name");
+      const metaEl = document.getElementById("selected-sku-meta");
+      if (!sku) {
+        nameEl.textContent = "बाईं ओर से कोई भी SKU चुनें";
+        nameEl.className = "text-sm font-bold text-amber-300";
+        metaEl.innerHTML = `
+          <span class="px-2 py-0.5 rounded bg-slate-800">Code: —</span>
+          <span class="px-2 py-0.5 rounded bg-slate-800">Category: —</span>
+          <span class="px-2 py-0.5 rounded bg-slate-800">Brand: —</span>
+        `;
+      } else {
+        nameEl.textContent = sku.name;
+        nameEl.className = "text-sm font-bold text-emerald-300";
+        metaEl.innerHTML = `
+          <span class="px-2 py-0.5 rounded bg-slate-800 font-mono text-slate-200">Code: ${escapeHtml(sku.code)}</span>
+          <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200">${escapeHtml(sku.category)}</span>
+          <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">${escapeHtml(sku.brand)}</span>
+        `;
+      }
+    }
+
+    function renderCurrentStoreMiniList() {
+      const storeEntries = state.entries.filter(e => e.siteCode === state.selectedStoreCode);
+      document.getElementById("current-store-entry-count").textContent = String(storeEntries.length);
+      const box = document.getElementById("current-store-mini-list");
+      if (storeEntries.length === 0) {
+        box.innerHTML = '<p class="text-slate-500 italic">इस स्टोर के लिए अभी कोई एंट्री नहीं है।</p>';
+        return;
+      }
+      box.innerHTML = storeEntries.slice(0, 8).map(e => `
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-slate-800">
+          <span class="truncate text-slate-200">${escapeHtml(e.skuName)}</span>
+          <span class="shrink-0 font-bold ${e.days >= 7 ? "text-rose-400" : "text-amber-300"}">${e.days}d</span>
+        </div>
+      `).join("");
+    }
+
+    // ==================== RENDER: GLOBAL COUNTS ====================
+    function updateGlobalCounts() {
+      const total = state.entries.length;
+      document.getElementById("header-oos-count").textContent = String(total);
+      document.getElementById("nav-log-count").textContent = String(total);
+    }
+
+    // ==================== RENDER: OOS LOG TABLE ====================
+    function renderLogTable() {
+      const q = state.logSearch.trim().toLowerCase();
+      const filtered = state.entries.filter(e => {
+        if (state.logStore !== "ALL" && e.siteCode !== state.logStore) return false;
+        if (state.logStatus !== "ALL" && e.status !== state.logStatus) return false;
+        if (state.logCriticalOnly && e.days < 7) return false;
+        if (!q) return true;
+        return (
+          e.storeName.toLowerCase().includes(q) ||
+          e.siteCode.toLowerCase().includes(q) ||
+          e.skuName.toLowerCase().includes(q) ||
+          e.articleCode.toLowerCase().includes(q) ||
+          e.brand.toLowerCase().includes(q) ||
+          e.category.toLowerCase().includes(q) ||
+          (e.promoter || "").toLowerCase().includes(q) ||
+          (e.remarks || "").toLowerCase().includes(q)
+        );
+      });
+
+      const tbody = document.getElementById("log-table-body");
+      const emptyEl = document.getElementById("log-empty-state");
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = "";
+        emptyEl.classList.remove("hidden");
+        return;
+      }
+      emptyEl.classList.add("hidden");
+
+      tbody.innerHTML = filtered.map(e => {
+        const dayBadge = e.days >= 7
+          ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+          : e.days >= 3
+          ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+          : "bg-sky-500/20 text-sky-300 border-sky-500/40";
+        const isConfirming = state.confirmDeleteId === e.id;
+
+        return `
+          <tr class="hover:bg-slate-900/50 transition">
+            <td class="py-3 px-3.5 align-top whitespace-nowrap">
+              <p class="font-semibold text-white">${escapeHtml(e.storeName)}</p>
+              <p class="text-xs text-slate-400 font-mono">Site ${escapeHtml(e.siteCode)} • ${escapeHtml(e.date)}</p>
+            </td>
+            <td class="py-3 px-3.5 align-top max-w-xs">
+              <p class="font-semibold text-slate-100">${escapeHtml(e.skuName)}</p>
+              <p class="text-xs text-slate-400">${escapeHtml(e.articleCode)} • ${escapeHtml(e.category)} • ${escapeHtml(e.brand)}</p>
+            </td>
+            <td class="py-3 px-3.5 align-top text-center whitespace-nowrap">
+              <div class="inline-flex items-center gap-1.5">
+                <button type="button" data-action="dec-days" data-id="${escapeHtml(e.id)}"
+                  class="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center">−</button>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border ${dayBadge}">${e.days} दिन</span>
+                <button type="button" data-action="inc-days" data-id="${escapeHtml(e.id)}"
+                  class="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center">+</button>
+              </div>
+            </td>
+            <td class="py-3 px-3.5 align-top whitespace-nowrap">
+              <select data-action="change-status" data-id="${escapeHtml(e.id)}"
+                class="rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1 text-xs font-semibold text-white focus:outline-none focus:ring-1 focus:ring-emerald-400">
+                ${(STATUS_OPTIONS.includes(e.status) ? STATUS_OPTIONS : [e.status, ...STATUS_OPTIONS]).filter(Boolean).map(st =>
+                  `<option value="${escapeHtml(st)}" ${e.status === st ? "selected" : ""}>${escapeHtml(st)}</option>`
+                ).join("")}
+              </select>
+            </td>
+            <td class="py-3 px-3.5 align-top max-w-[200px]">
+              <p class="text-xs font-medium text-slate-200">${escapeHtml(e.promoter || "—")}</p>
+              <p class="text-xs text-slate-400 truncate">${escapeHtml(e.remarks || "—")}</p>
+            </td>
+            <td class="py-3 px-3.5 align-top text-right whitespace-nowrap">
+              ${isConfirming
+                ? `<div class="inline-flex items-center gap-1">
+                     <button type="button" data-action="confirm-delete" data-id="${escapeHtml(e.id)}" class="px-2 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold hover:bg-rose-500">Confirm</button>
+                     <button type="button" data-action="cancel-delete" data-id="${escapeHtml(e.id)}" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs hover:bg-slate-700">No</button>
+                   </div>`
+                : `<button type="button" data-action="ask-delete" data-id="${escapeHtml(e.id)}"
+                     class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-xs font-semibold transition">Delete</button>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // ==================== RENDER: SUMMARY DASHBOARD ====================
+    function renderSummary() {
+      const total = state.entries.length;
+      const activeStatus = (STATUS_OPTIONS[0] || "stock out").toLowerCase();
+      const openCount = state.entries.filter(e => String(e.status || "").toLowerCase() === activeStatus || e.status === "Open").length;
+      const criticalCount = state.entries.filter(e => e.days >= 7).length;
+      const avgDays = total > 0
+        ? (state.entries.reduce((acc, e) => acc + Number(e.days || 0), 0) / total).toFixed(1)
+        : "0.0";
+
+      document.getElementById("kpi-total").textContent = String(total);
+      document.getElementById("kpi-open").textContent = String(openCount);
+      document.getElementById("kpi-critical").textContent = String(criticalCount);
+      document.getElementById("kpi-avg-days").textContent = avgDays;
+
+      // Store-wise Summary
+      const rows = STORES.map(s => {
+        const list = state.entries.filter(e => e.siteCode === s.code);
+        const sTotal = list.length;
+        const sOpen = list.filter(e => String(e.status || "").toLowerCase() === activeStatus || e.status === "Open").length;
+        const sCrit = list.filter(e => e.days >= 7).length;
+        const sAvg = sTotal > 0 ? (list.reduce((a, b) => a + Number(b.days || 0), 0) / sTotal).toFixed(1) : "0.0";
+        return { ...s, sTotal, sOpen, sCrit, sAvg };
+      });
+
+      const visibleRows = state.summaryOnlyActive ? rows.filter(r => r.sTotal > 0) : rows;
+      const tbody = document.getElementById("summary-table-body");
+
+      if (visibleRows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">अभी किसी भी स्टोर में OOS एंट्री दर्ज नहीं है।</td></tr>';
+      } else {
+        tbody.innerHTML = visibleRows.map(r => `
+          <tr class="hover:bg-slate-900/50 transition">
+            <td class="py-2.5 px-4 font-mono text-xs text-slate-400">${escapeHtml(r.code)}</td>
+            <td class="py-2.5 px-4 font-semibold text-slate-100">${escapeHtml(r.name)}</td>
+            <td class="py-2.5 px-4 text-right font-semibold ${r.sTotal > 0 ? "text-white" : "text-slate-500"}">${r.sTotal}</td>
+            <td class="py-2.5 px-4 text-right font-semibold ${r.sOpen > 0 ? "text-amber-400" : "text-slate-500"}">${r.sOpen}</td>
+            <td class="py-2.5 px-4 text-right font-semibold ${r.sCrit > 0 ? "text-rose-400" : "text-slate-500"}">${r.sCrit}</td>
+            <td class="py-2.5 px-4 text-right font-mono text-xs ${r.sTotal > 0 ? "text-emerald-300" : "text-slate-500"}">${r.sAvg}</td>
+          </tr>
+        `).join("");
+      }
+
+      document.getElementById("summary-table-foot").innerHTML = `
+        <tr>
+          <td class="py-3 px-4 text-xs uppercase text-slate-300" colspan="2">Total / Overall (28 Stores)</td>
+          <td class="py-3 px-4 text-right text-white">${total}</td>
+          <td class="py-3 px-4 text-right text-amber-400">${openCount}</td>
+          <td class="py-3 px-4 text-right text-rose-400">${criticalCount}</td>
+          <td class="py-3 px-4 text-right font-mono text-emerald-300">${avgDays}</td>
+        </tr>
+      `;
+
+      renderChart();
+    }
+
+    function renderChart() {
+      const overlay = document.getElementById("chart-empty-overlay");
+      const canvas = document.getElementById("oos-chart");
+      if (state.chartInstance) {
+        state.chartInstance.destroy();
+        state.chartInstance = null;
+      }
+
+      if (state.entries.length === 0) {
+        overlay.classList.remove("hidden");
+        return;
+      }
+      overlay.classList.add("hidden");
+
+      const counts = {};
+      state.entries.forEach(e => {
+        const key = state.chartMode === "category" ? (e.category || "Other") : e.storeName;
+        counts[key] = (counts[key] || 0) + 1;
+      });
+      const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+      if (typeof Chart === "undefined") return;
+      state.chartInstance = new Chart(canvas.getContext("2d"), {
+        type: "bar",
+        data: {
+          labels: sorted.map(x => x[0]),
+          datasets: [{
+            label: "Out-of-Stock SKUs",
+            data: sorted.map(x => x[1]),
+            backgroundColor: "rgba(16, 185, 129, 0.75)",
+            borderColor: "rgba(52, 211, 153, 1)",
+            borderWidth: 1,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          indexAxis: "y",
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              ticks: { color: "#94a3b8", precision: 0 },
+              grid: { color: "rgba(148,163,184,0.1)" }
+            },
+            y: {
+              ticks: { color: "#e2e8f0", font: { size: 11 } },
+              grid: { display: false }
+            }
+          }
+        }
+      });
+    }
+
+    // ==================== EXPORT / IMPORT / WHATSAPP ====================
+    function exportToCsv() {
+      if (state.entries.length === 0) {
+        showToast("एक्सपोर्ट करने के लिए अभी कोई एंट्री नहीं है।", "info");
+        return;
+      }
+      const headers = [
+        "Date", "Store Name", "Site Code", "Out of Stock SKU",
+        "Article Code", "Category", "Brand", "Stock Out Days",
+        "Promoter / FO Name", "Status", "Remarks"
+      ];
+      const csvCell = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+      const lines = [headers.map(csvCell).join(",")];
+      state.entries.forEach(e => {
+        lines.push([
+          e.date, e.storeName, e.siteCode, e.skuName,
+          e.articleCode, e.category, e.brand, e.days,
+          e.promoter, e.status, e.remarks
+        ].map(csvCell).join(","));
+      });
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `DMart_Punjab_OOS_Log_${getTodayISO()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Excel/CSV फ़ाइल डाउनलोड हो गई!");
+    }
+
+    function copyWhatsAppReport() {
+      if (state.entries.length === 0) {
+        showToast("शेयर करने के लिए अभी कोई एंट्री नहीं है।", "info");
+        return;
+      }
+      const grouped = {};
+      state.entries.forEach(e => {
+        const key = `${e.storeName} (${e.siteCode})`;
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(e);
+      });
+      let text = `*DMart Punjab — Out of Stock (OOS) Report*\nDate: ${getTodayISO()}\nTotal OOS SKUs: ${state.entries.length}\n`;
+      Object.entries(grouped).forEach(([storeLabel, items]) => {
+        text += `\n*${storeLabel}* (${items.length} SKUs):\n`;
+        items.forEach((item, idx) => {
+          text += `${idx + 1}. ${item.skuName} — *${item.days} Days* [${item.status}]${item.remarks ? ` (${item.remarks})` : ""}\n`;
+        });
+      });
+      copyTextToClipboard(text);
+    }
+
+    function parseCsvLine(line) {
+      const result = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"' && line[i + 1] === '"') { current += '"'; i++; }
+          else if (ch === '"') { inQuotes = false; }
+          else { current += ch; }
+        } else {
+          if (ch === '"') { inQuotes = true; }
+          else if (ch === ",") { result.push(current); current = ""; }
+          else { current += ch; }
+        }
+      }
+      result.push(current);
+      return result;
+    }
+
+    function handleCsvImport(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || "").trim();
+        const lines = text.split(/\r?\n/).filter(Boolean);
+        if (lines.length < 2) {
+          showToast("CSV फ़ाइल में डेटा नहीं मिला।", "error");
+          return;
+        }
+        let added = 0;
+        for (let i = 1; i < lines.length; i++) {
+          const cols = parseCsvLine(lines[i]);
+          if (cols.length < 8 || !cols[3]) continue;
+          state.entries.unshift({
+            id: `imp_${Date.now()}_${i}`,
+            date: cols[0] || getTodayISO(),
+            storeName: cols[1] || "",
+            siteCode: cols[2] || "",
+            skuName: cols[3] || "",
+            articleCode: cols[4] || "",
+            category: cols[5] || "",
+            brand: cols[6] || "",
+            days: Math.max(0, parseInt(cols[7], 10) || 0),
+            promoter: cols[8] || "",
+            status: cols[9] || "Open",
+            remarks: cols[10] || ""
+          });
+          added++;
+        }
+        saveEntries();
+        updateGlobalCounts();
+        renderLogTable();
+        renderSkuList();
+        renderCurrentStoreMiniList();
+        showToast(`${added} रिकॉर्ड CSV से इम्पोर्ट हो गए!`);
+      };
+      reader.readAsText(file);
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    function attachListeners() {
+      // Tabs
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById("btn-go-entry-empty").addEventListener("click", () => switchTab("entry"));
+      // Sheet Sync Modal
+      const sheetModal = document.getElementById("sheet-sync-modal");
+      const sheetInput = document.getElementById("input-sheet-api-url");
+      document.getElementById("btn-open-sheet-modal").addEventListener("click", () => {
+        sheetInput.value = getSheetApiUrl();
+        sheetModal.classList.remove("hidden");
+      });
+      document.getElementById("btn-close-sheet-modal").addEventListener("click", () => {
+        sheetModal.classList.add("hidden");
+      });
+      document.getElementById("btn-save-sheet-url").addEventListener("click", () => {
+        const val = sheetInput.value.trim();
+        if (!val.startsWith("https://script.google.com/")) {
+          showToast("कृपया सही Google Apps Script Web App URL पेस्ट करें।", "error");
+          return;
+        }
+        try { localStorage.setItem(API_URL_STORAGE_KEY, val); } catch (e) {}
+        sheetModal.classList.add("hidden");
+        loadEntries();
+        showToast("Google Sheet Live Sync जुड़ गया!");
+      });
+      document.getElementById("btn-disconnect-sheet").addEventListener("click", () => {
+        try { localStorage.removeItem(API_URL_STORAGE_KEY); } catch (e) {}
+        sheetInput.value = "";
+        sheetModal.classList.add("hidden");
+        updateSyncBadge();
+        showToast("Local Mode चालू हो गया।", "info");
+      });
+
+      document.getElementById("btn-refresh-sync").addEventListener("click", () => { loadEntries(); showToast("Google Sheet से ताज़ा डेटा सिंक हो रहा है...", "info"); });
+
+      // Store change
+      document.getElementById("entry-store").addEventListener("change", e => {
+        state.selectedStoreCode = e.target.value;
+        updateStoreBadge();
+        renderSkuList();
+      });
+
+      // SKU search & category filter
+      const searchInput = document.getElementById("sku-search");
+      const clearBtn = document.getElementById("sku-search-clear");
+      searchInput.addEventListener("input", e => {
+        state.skuSearch = e.target.value;
+        clearBtn.classList.toggle("hidden", !state.skuSearch);
+        renderSkuList();
+      });
+      clearBtn.addEventListener("click", () => {
+        state.skuSearch = "";
+        searchInput.value = "";
+        clearBtn.classList.add("hidden");
+        renderSkuList();
+      });
+      document.getElementById("sku-category-filter").addEventListener("change", e => {
+        state.skuCategory = e.target.value;
+        renderSkuList();
+      });
+
+      // SKU card delegation
+      document.getElementById("sku-list-container").addEventListener("click", e => {
+        const card = e.target.closest(".sku-select-card");
+        if (!card) return;
+        state.selectedSkuCode = card.dataset.skuCode;
+        renderSkuList();
+        renderSelectedSkuBox();
+        const daysInput = document.getElementById("entry-days");
+        daysInput.focus();
+      });
+
+      // Quick day buttons
+      document.querySelectorAll(".quick-days-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.getElementById("entry-days").value = btn.dataset.days;
+        });
+      });
+
+      // Submit OOS Entry
+      document.getElementById("oos-entry-form").addEventListener("submit", e => {
+        e.preventDefault();
+        const sku = getSkuByCode(state.selectedSkuCode);
+        if (!sku) {
+          showToast("पहले लिस्ट से कोई Out-of-Stock SKU चुनें।", "error");
+          return;
+        }
+        const daysRaw = document.getElementById("entry-days").value.trim();
+        if (daysRaw === "" || isNaN(Number(daysRaw)) || Number(daysRaw) < 0) {
+          showToast("कृपया सही Stock Out Days (0 या उससे ज़्यादा) टाइप करें।", "error");
+          return;
+        }
+        const store = getStoreByCode(state.selectedStoreCode);
+        const newEntry = {
+          id: `oos_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          date: document.getElementById("entry-date").value || getTodayISO(),
+          storeName: store.name,
+          siteCode: store.code,
+          skuName: sku.name,
+          articleCode: sku.code,
+          category: sku.category,
+          brand: sku.brand,
+          days: parseInt(daysRaw, 10),
+          promoter: document.getElementById("entry-promoter").value.trim(),
+          status: document.getElementById("entry-status").value,
+          remarks: document.getElementById("entry-remarks").value.trim()
+        };
+        state.entries.unshift(newEntry);
+        saveEntries();
+        syncAddEntry(newEntry);
+        updateGlobalCounts();
+        renderSkuList();
+        renderCurrentStoreMiniList();
+
+        // Reset SKU & days for rapid next entry
+        document.getElementById("entry-days").value = "";
+        document.getElementById("entry-remarks").value = "";
+        state.selectedSkuCode = null;
+        renderSelectedSkuBox();
+        showToast(`${store.name} में ${sku.name} (${newEntry.days} दिन OOS) सेव हो गया!`);
+      });
+
+      // Log Filters
+      document.getElementById("log-search").addEventListener("input", e => {
+        state.logSearch = e.target.value;
+        renderLogTable();
+      });
+      document.getElementById("log-store-filter").addEventListener("change", e => {
+        state.logStore = e.target.value;
+        renderLogTable();
+      });
+      document.getElementById("log-status-filter").addEventListener("change", e => {
+        state.logStatus = e.target.value;
+        renderLogTable();
+      });
+      document.getElementById("log-critical-toggle").addEventListener("click", e => {
+        state.logCriticalOnly = !state.logCriticalOnly;
+        const btn = e.currentTarget;
+        btn.classList.toggle("bg-rose-500/20", state.logCriticalOnly);
+        btn.classList.toggle("border-rose-500/50", state.logCriticalOnly);
+        btn.classList.toggle("text-rose-200", state.logCriticalOnly);
+        renderLogTable();
+      });
+
+      // Log Table Actions (Event Delegation)
+      document.getElementById("log-table-body").addEventListener("click", e => {
+        const btn = e.target.closest("button[data-action]");
+        if (!btn) return;
+        const { action, id } = btn.dataset;
+        const entry = state.entries.find(item => item.id === id);
+        if (!entry) return;
+
+        if (action === "inc-days") {
+          entry.days = Number(entry.days) + 1;
+          saveEntries();
+          syncUpdateEntry(id, { days: entry.days });
+          renderLogTable();
+          renderCurrentStoreMiniList();
+        } else if (action === "dec-days") {
+          entry.days = Math.max(0, Number(entry.days) - 1);
+          saveEntries();
+          syncUpdateEntry(id, { days: entry.days });
+          renderLogTable();
+          renderCurrentStoreMiniList();
+        } else if (action === "ask-delete") {
+          state.confirmDeleteId = id;
+          renderLogTable();
+        } else if (action === "cancel-delete") {
+          state.confirmDeleteId = null;
+          renderLogTable();
+        } else if (action === "confirm-delete") {
+          state.entries = state.entries.filter(item => item.id !== id);
+          state.confirmDeleteId = null;
+          saveEntries();
+          syncDeleteEntry(id);
+          updateGlobalCounts();
+          renderLogTable();
+          renderSkuList();
+          renderCurrentStoreMiniList();
+          showToast("रिकॉर्ड डिलीट हो गया।", "info");
+        }
+      });
+
+      document.getElementById("log-table-body").addEventListener("change", e => {
+        const sel = e.target.closest("select[data-action='change-status']");
+        if (!sel) return;
+        const entry = state.entries.find(item => item.id === sel.dataset.id);
+        if (!entry) return;
+        entry.status = sel.value;
+        saveEntries();
+        syncUpdateEntry(entry.id, { status: entry.status });
+        renderSkuList();
+        showToast(`Status "${entry.status}" अपडेट हो गया।`);
+      });
+
+      // Export / Import / WhatsApp
+      document.getElementById("btn-export-csv").addEventListener("click", exportToCsv);
+      document.getElementById("btn-copy-whatsapp").addEventListener("click", copyWhatsAppReport);
+      document.getElementById("input-import-csv").addEventListener("change", e => {
+        if (e.target.files && e.target.files[0]) {
+          handleCsvImport(e.target.files[0]);
+          e.target.value = "";
+        }
+      });
+
+      // Summary Chart Mode & Active Toggle
+      document.getElementById("chart-mode-category").addEventListener("click", () => {
+        state.chartMode = "category";
+        document.getElementById("chart-mode-category").className = "px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300";
+        document.getElementById("chart-mode-store").className = "px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200";
+        renderChart();
+      });
+      document.getElementById("chart-mode-store").addEventListener("click", () => {
+        state.chartMode = "store";
+        document.getElementById("chart-mode-store").className = "px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300";
+        document.getElementById("chart-mode-category").className = "px-3 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200";
+        renderChart();
+      });
+      document.getElementById("summary-only-active-toggle").addEventListener("click", e => {
+        state.summaryOnlyActive = !state.summaryOnlyActive;
+        e.currentTarget.classList.toggle("bg-emerald-500/20", state.summaryOnlyActive);
+        e.currentTarget.classList.toggle("border-emerald-500/50", state.summaryOnlyActive);
+        e.currentTarget.classList.toggle("text-emerald-200", state.summaryOnlyActive);
+        renderSummary();
+      });
+    }
+
+    // ==================== BOOT ====================
+    window.addEventListener("DOMContentLoaded", () => {
+      loadEntries();
+      populateStaticSelectors();
+      attachListeners();
+      updateGlobalCounts();
+      renderSkuList();
+      renderSelectedSkuBox();
+      if (typeof lucide !== "undefined") {
+        lucide.createIcons();
+      }
+    });
+  </script>
+</body>
+</html>
